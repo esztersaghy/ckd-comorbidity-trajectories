@@ -167,4 +167,4 @@ All scripts share one R session; objects persist between steps.
 
 Eszter Sághy (corresponding author)
 Faculty of Pharmacy, University of Pécs, Pécs, Hungary
-Email: eszter.saghy@pte.hu
+Email: saghy.eszter@pte.hu
