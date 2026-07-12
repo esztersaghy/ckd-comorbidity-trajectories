@@ -36,10 +36,6 @@ Corresponding author: Eszter Sághy — saghy.eszter@pte.hu
 │   └── 06_pbst_illustrative_figures.R            # Manuscript PBST trajectory panels
 ├── config/
 │   └── paths.R                                   # Input paths + output dirs (EDIT FIRST)
-├── data/                                         # Local input data (not in git)
-├── output/
-│   ├── tables/                                   # CSV / TXT tables
-│   └── figures/                                  # PNG figures (+ diagnostics/ subfolder)
 ├── .gitignore
 └── README.md
 ```
@@ -162,11 +158,6 @@ All scripts share one R session; objects persist between steps.
 
 ---
 
-## Citation
-
-If you use this code, please cite:
-
-> Sághy E, Weng X, Zemplényi A. Pre-diagnostic comorbidity trajectories and kidney function in CKD. *Scientific Reports*. 2026. DOI: <!-- TODO: add DOI upon acceptance -->
 
 ## License
 
