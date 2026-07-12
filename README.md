@@ -18,7 +18,7 @@ Retrospective electronic health record (EHR) cohort study at the University Medi
 <sup>1</sup> Faculty of Pharmacy, University of Pécs, Pécs, Hungary
 <sup>2</sup> Skaggs School of Pharmacy and Pharmaceutical Sciences, University of Colorado, Anschutz Medical Campus, Denver, CO, United States
 
-Corresponding author: Eszter Sághy — eszter.saghy@pte.hu
+Corresponding author: Eszter Sághy — saghy.eszter@pte.hu
 
 ---
 
