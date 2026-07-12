@@ -161,7 +161,7 @@ All scripts share one R session; objects persist between steps.
 
 ## License
 
-<!-- TODO: Choose license (e.g., MIT, GPL-3, or all rights reserved). -->
+Released under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## Contact
 
