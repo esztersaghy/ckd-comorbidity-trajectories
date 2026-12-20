@@ -1148,7 +1148,7 @@ disease_counts_t3_unfiltered <- lapply(disease_flag_cols, function(d) {
   bind_rows() %>%
   arrange(desc(row_total))
 
-print(disease_counts_t3_unfiltered, n = 60)
+print(tibble::as_tibble(disease_counts_t3_unfiltered), n = 60)
 
 ##############################################################################################################
 ###### TEABLE 1 FOR INCLUDED AND EXCLUDED PATIENT COHORTS ###################################################################################
@@ -1455,7 +1455,7 @@ find_confirmed_nadir <- function(dates, egfrs,
     
     # Find all other measurements within +-90 days
     day_diff <- abs(as.numeric(difftime(dates, candidate_date, units = "days")))
-    in_window <- day_diff <= window_days & egfrs != candidate_egfr
+    in_window <- day_diff <= window_days & seq_along(egfrs) != ord[i]   # exclude the candidate itself, not equal values
     
     if (!any(in_window)) next
     

@@ -702,16 +702,19 @@ pbst_patient_stable <- function(d,
   }
 
   win_starts <- seq(from = t_min, to = (t_max - L_years), by = S_years)
-  if (length(win_starts) == 0) {
-    return(tibble(expected_slope = NA_real_, pred_mean_egfr_last = NA_real_))
+  # Anchor a final window at the last measurement so the series end is covered
+  # (otherwise the last observation falls outside every window for most patients)
+  if (t_max - L_years - max(win_starts) > 1e-8) {
+    win_starts <- c(win_starts, t_max - L_years)
   }
+  eps <- 1e-8   # tolerance for floating-point window bounds
 
   # Fit window models with centered time at window midpoint (numerically stable)
   win_models <- map_dfr(win_starts, function(ws) {
     we    <- ws + L_years
     w_mid <- (ws + we) / 2
 
-    dw <- d %>% filter(t_years >= ws, t_years <= we)
+    dw <- d %>% filter(t_years >= ws - eps, t_years <= we + eps)
     if (nrow(dw) < min_pts_per_window) return(NULL)
 
     # Windows where all measurements fall within 6 months cannot reliably
@@ -753,7 +756,7 @@ pbst_patient_stable <- function(d,
   # (which caused large extrapolation errors in pred_mean_egfr_last) is removed.
   wmat <- sapply(t_obs, function(ti) {
     w <- dnorm(ti, mean = win_models$w_mid, sd = sd_years)
-    w[ti < win_models$w_start | ti > win_models$w_end] <- 0
+    w[ti < win_models$w_start - eps | ti > win_models$w_end + eps] <- 0
 
     if (sum(w) == 0) {
       # No window covers this time point after plausibility filtering.

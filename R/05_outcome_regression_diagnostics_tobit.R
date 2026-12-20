@@ -53,12 +53,12 @@ msg <- function(...) cat(sprintf("[%s] %s\n",
 CLUSTER_COL <- "cluster_k8"
 
 cluster_labels <- c(
-  "1" = "No discernible comorbidity trajectory",
-  "2" = "Cardiorespiratory multimorbidity",
-  "3" = "Cardiovascular-dominant",
-  "4" = "Cardiometabolic comorbidity",
-  "5" = "Cardiometabolic-genitourinary",
-  "6" = "Cardiometabolic-digestive",
+  "1" = "Isolated digestive disease",
+  "2" = "No discernible comorbidity trajectory",
+  "3" = "Cardiorespiratory multimorbidity",
+  "4" = "Cardiovascular-dominant",
+  "5" = "Cardiometabolic comorbidity",
+  "6" = "Cardiometabolic-genitourinary",
   "7" = "Isolated genitourinary disease",
   "8" = "Metabolic-dominant"
 )
@@ -66,10 +66,10 @@ cluster_labels <- c(
 ## Build modelling dataset
 model_data <- sequence_data_wide %>%
   mutate(
-    cluster = factor(cluster_k8,
+    cluster = factor(as.integer(gsub("\\D", "", as.character(cluster_k8))),
                      levels = 1:8,
                      labels = unname(cluster_labels)),
-    cluster = relevel(cluster, ref = cluster_labels["1"]),
+    cluster = relevel(cluster, ref = "No discernible comorbidity trajectory"),
     sex  = factor(
       case_when(sex == "F" ~ "Female",
                 sex == "M" ~ "Male",
@@ -89,6 +89,8 @@ msg(sprintf("model_data: %d patients", nrow(model_data)))
 
 cat("\nCluster sizes in model_data:\n")
 print(table(model_data$cluster))
+
+stopifnot(!anyNA(model_data$cluster))
 
 ## ============================================================
 ## 1. DESCRIPTIVE TABLE — outcomes by cluster
@@ -331,7 +333,6 @@ results_slope <- run_outcome_pipeline(
   out_file      = file.path(PATH_TABLES, "10_regression_slope.csv")
 )
 
-test = results_slope$results 
 
 ## ============================================================
 ## 4. REGRESSION — pred_mean_egfr_last
@@ -374,7 +375,7 @@ model_data %>%
   print()
 
 if (!is.null(results_slope)) {
-  cat("\nCluster coefficients in M1 (unadjusted, vs Cluster 1):\n")
+  cat("\nCluster coefficients in M1 (unadjusted, vs No discernible comorbidity trajectory):\n")
   results_slope$results %>%
     filter(model == "M1: Cluster only",
            term  != "(Intercept)") %>%
@@ -493,7 +494,7 @@ for (nm in names(outcomes)) {
   pct_at_max <- mean(val >= 90, na.rm=T) * 100
   cat(sprintf("  %% at ceiling (>=90) = %.1f%%\n", pct_at_max))
   if (pct_at_max > 5)
-    cat("  *** CEILING EFFECT WARNING: >5%% of values at or above 90\n")
+    cat("  *** CEILING EFFECT WARNING: >5% of values at or above 90\n")
   cat("\n")
 }
 
@@ -532,11 +533,11 @@ msg("B. Linearity checks...")
 for (nm in names(outcomes)) {
   o <- outcomes[[nm]]
   m <- models[[nm]]
-  png(sprintf("diagnostics/B_linearity_%s.png", nm),
+  png(file.path(PATH_FIGURES_DIAG, sprintf("B_linearity_%s.png", nm)),
       width=10, height=5, units="in", res=200)
   par(mfrow=c(1,2))
   tryCatch(
-    crPlots(m, terms=c("age_baseline","baseline_egfr"),
+    crPlots(m, terms = ~ age_baseline + baseline_egfr,
             main=paste("Partial residual plots:", o$label),
             smooth=TRUE, col.smooth="red"),
     error=function(e) {
@@ -728,7 +729,7 @@ for (nm in c("egfr_last","nadir")) {
   ## Box-Cox only works with positive response
   min_val <- min(data_fit[[o$var]], na.rm=TRUE)
   if (min_val > 0) {
-    png(sprintf("diagnostics/G_boxcox_%s.png", nm),
+    png(file.path(PATH_FIGURES_DIAG, sprintf("G_boxcox_%s.png", nm)),
         width=7, height=5, units="in", res=200)
     bc <- boxcox(m, lambda=seq(-2, 2, by=0.1),
                  main=paste("Box-Cox:", o$label))
@@ -794,8 +795,8 @@ in EHR-derived CKD eGFR data and likely affect your models:
    - Large right-skewed tails in eGFR slope (some patients have
      very steep decline or apparent improvement)
    - Ceiling effect at eGFR = 90 creating left truncation
-   - Heterogeneous cluster sizes (7,223 vs 343 patients)
-   With n=14,353, OLS estimates are consistent by CLT, but
+   - Heterogeneous cluster sizes (see cluster-size table above)
+   At this sample size, OLS estimates are consistent by CLT, but
    inference depends on the robust SE correction already applied.
    Residual non-normality does NOT invalidate OLS with robust SEs
    at this sample size.
@@ -823,14 +824,14 @@ in EHR-derived CKD eGFR data and likely affect your models:
    - Using restricted cubic splines (rcs() from rms package)
 
 5. INFLUENTIAL OBSERVATIONS
-   With n=14,353, even a large number of high Cook's distance
+   At this sample size, even a large number of high Cook's distance
    points has minimal impact on estimates. Check whether the
    most extreme outliers are data entry errors.
 
 RECOMMENDED APPROACHES BY OUTCOME:
 
   expected_slope:
-    - OLS with robust SEs is appropriate (no ceiling, R^2=3.7%)
+    - OLS with robust SEs is appropriate (no ceiling; see R^2 in the slope table)
     - Consider quantile regression at median as robustness check
     - The low R^2 is the main finding, not a model failure
 
@@ -857,7 +858,7 @@ NEXT STEPS:
 
 cat(rep("=",65),"\n",sep="")
 msg("Article3_ModelDiagnostics.R complete.")
-cat("Output plots saved to: diagnostics/\n")
+cat("Output plots saved to:", PATH_FIGURES_DIAG, "\n")
 
 
 
@@ -1022,19 +1023,18 @@ extract_tobit <- function(model, model_name, upper_limit = 90,
   coef_tab <- sm$coefficients
   coef_tab <- coef_tab[!rownames(coef_tab) %in% "Log(scale)", , drop = FALSE]
   
-  ## Likelihood ratio statistic vs null (intercept-only) model
-  outcome_var  <- as.character(formula(model))[2]
-  outcome_vals <- data[[outcome_var]]
-  
-  y_null <- survival::Surv(
-    time  = pmin(outcome_vals, upper_limit),
-    event = outcome_vals < upper_limit,
-    type  = "right"
-  )
-  null_mod  <- survival::survreg(y_null ~ 1, dist = "gaussian")
+  ## Likelihood ratio statistic vs null (intercept-only) model.
+  ## REVISION FIX: the previous version computed -2 * (LL_full - LL_null)
+  ## (wrong sign) and fitted the null model on all rows of `data`, including
+  ## rows the full model had dropped. The null model is now fitted on the
+  ## full model's own censored response (model$y), so both models use
+  ## exactly the same observations, and LR = 2 * (LL_full - LL_null).
+  y_resp <- model$y
+  if (is.null(y_resp)) stop("Tobit model has no stored response (model$y).")
+  null_mod  <- survival::survreg(y_resp ~ 1, dist = "gaussian")
   ll_full   <- as.numeric(logLik(model))
   ll_null   <- as.numeric(logLik(null_mod))
-  lr_stat   <- -2 * (ll_full - ll_null)
+  lr_stat   <- 2 * (ll_full - ll_null)
   df_diff   <- length(coef(model)) - length(coef(null_mod))
   lr_pvalue <- pchisq(lr_stat, df = df_diff, lower.tail = FALSE)
   
@@ -1145,6 +1145,26 @@ format_results <- function(results) {
   bind_rows(wide, fit_rows)
 }
 
+
+## ============================================================
+## HOLM CORRECTION (revision): adjusts the p-values of the
+## 7 cluster-vs-reference contrasts within each model.
+## Covariate p-values are left unadjusted (p_holm = NA).
+## ============================================================
+
+add_holm <- function(results) {
+  results %>%
+    group_by(model) %>%
+    mutate(
+      is_cluster = grepl("^cluster", term),
+      p_holm     = ifelse(is_cluster,
+                          p.adjust(ifelse(is_cluster, p_value, NA_real_), method = "holm"),
+                          NA_real_)
+    ) %>%
+    ungroup() %>%
+    dplyr::select(-is_cluster)
+}
+
 ## ============================================================
 ## ANALYSIS DATASET
 ## ============================================================
@@ -1181,6 +1201,8 @@ results_slope <- bind_rows(
   )
 )
 
+results_slope <- add_holm(results_slope)
+
 write.csv(
   results_slope,
   file.path(PATH_TABLES, "final_expected_slope.csv"),
@@ -1208,6 +1230,8 @@ results_egfr <- bind_rows(
   )
 )
 
+results_egfr <- add_holm(results_egfr)
+
 write.csv(
   results_egfr,
   file.path(PATH_TABLES, "final_pred_mean_egfr_last.csv"),
@@ -1230,9 +1254,12 @@ results_nadir <- bind_rows(
     extract_tobit,
     mods_nadir$models,
     mods_nadir$names,
-    SIMPLIFY=FALSE
+    MoreArgs = list(upper_limit = 90, data = analysis_data),
+    SIMPLIFY = FALSE
   )
 )
+
+results_nadir <- add_holm(results_nadir)
 
 write.csv(
   results_nadir,
@@ -1265,6 +1292,32 @@ write.csv(
   file.path(PATH_TABLES, "table_nadir_egfr.csv"),
   row.names=FALSE
 )
+
+## ============================================================
+## CONSOLE SUMMARY (for checking against the manuscript tables)
+## ============================================================
+
+show_m4 <- function(res, label) {
+  cat("\n=== ", label, " — M4 cluster terms (Holm-adjusted p) ===\n", sep = "")
+  res %>%
+    filter(model == "M4: + Age + Gender + Baseline eGFR", grepl("^cluster", term)) %>%
+    transmute(term = sub("^cluster", "", term),
+              estimate = round(estimate, 3), ci_low = round(ci_low, 3),
+              ci_high = round(ci_high, 3), p = signif(p_value, 3),
+              p_holm = signif(p_holm, 3)) %>%
+    print(row.names = FALSE)
+}
+show_m4(results_slope, "Slope (OLS, HC3)")
+show_m4(results_egfr,  "Model-estimated eGFR at last observation (Tobit)")
+show_m4(results_nadir, "Nadir eGFR (Tobit)")
+
+cat("\n=== Tobit fit statistics (corrected LR) ===\n")
+bind_rows(
+  results_egfr  %>% mutate(outcome = "egfr_last"),
+  results_nadir %>% mutate(outcome = "nadir")
+) %>%
+  distinct(outcome, model, n, ll, lr_chi2, lr_df, lr_p) %>%
+  print(row.names = FALSE)
 
 cat("\nAnalysis complete.\n")
 

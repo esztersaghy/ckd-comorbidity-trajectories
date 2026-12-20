@@ -1,5 +1,5 @@
 # =============================================================================
-# R/00_run_all.R — Master script: source pipeline 01 → 06 in order
+# R/00_run_all.R — Master script: source pipeline 01 → 07b in order
 # =============================================================================
 # Prerequisites:
 #   1. Place input CSV/XLSX files in data/ (see config/paths.R)
@@ -26,7 +26,9 @@ scripts <- c(
   "03_prescription_drug_flags.R",
   "04_msa_clustering_validation_figures.R",
   "05_outcome_regression_diagnostics_tobit.R",
-  "06_pbst_illustrative_figures.R"
+  "06_pbst_illustrative_figures.R",
+  "07_revision_analyses.R",
+  "07b_measurement_density_sensitivity.R"
 )
 
 for (scr in scripts) {
@@ -37,6 +39,6 @@ for (scr in scripts) {
   source(path, local = FALSE)
 }
 
-cat("\n=== Pipeline complete (01–06) ===\n")
+cat("\n=== Pipeline complete (01–07b) ===\n")
 cat("Tables:  ", PATH_TABLES, "\n")
 cat("Figures: ", PATH_FIGURES, "\n")
